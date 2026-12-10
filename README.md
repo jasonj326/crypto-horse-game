@@ -4,6 +4,11 @@ An icebreaker game for the **PIF12 Year of the Horse gathering** (2026-12-12).
 Scan someone's QR, they tap 綁上 (accept), and you are tied with a red thread.
 Every friend wraps one band of their colour around your paper horse. After 12 threads it gallops.
 
+To play, you sign in with the wallet that holds the **PIF12 Year of the Horse SBT** (the omamori 御守),
+or you enter with the host's guest QR.
+
+The game was made by [Giorno-Giovanna-Dio](https://github.com/Giorno-Giovanna-Dio/crypto-horse-game).
+This fork adds the PIF12 SBT sign-in.
 The idea comes from FrogCrypto's "frog request" ([design notes](https://github.com/proofcarryingdata/frogcrypto/blob/main/apps/api/DESIGN.md#3-social-interaction-frog-requests-and-exchanges)).
 The look follows Jason's PIF12 invitation: paper, ink, red thread and gold.
 
@@ -11,50 +16,84 @@ The look follows Jason's PIF12 invitation: paper, ink, red thread and gold.
 
 | Step | What happens |
 | --- | --- |
-| 1. Get a horse | Enter your name, an "ask me about…" line and a thread colour. The phone makes its own private key. |
-| 2. Meet someone | Show **我的 QR**. They scan it with their phone camera or the in-game scanner. If the camera fails, they type your **3-digit number** (shown under your QR). |
-| 3. Tie the thread | You see their request and **hold** 按住綁上 until the red thread winds round. Both phones celebrate and show the **same** conversation question. |
+| 1. Sign in | Tap **登入，牽一匹馬** and sign in the same way you claimed your omamori (email, LINE, Google or a wallet). The wallet signs one message. This is not a transaction and costs no gas. |
+| 2. Get a horse | Enter your name, an "ask me about…" line and a thread colour. The phone makes its own private key. |
+| 3. Meet someone | Show **我的 QR**. They scan it with their phone camera or the in-game scanner. If the camera fails, they type your **3-digit number** (shown under your QR). |
+| 4. Tie the thread | You see their request and **hold** 按住綁上 until the red thread winds round. Both phones celebrate and show the **same** conversation question. |
 | Tap your horse | Its bands slide apart (exploded view) with each friend's name. |
-| 4. Grow | 1 thread: first thread · 3: walks · 6: trots · 12: gallops (一馬當先) |
+| 5. Grow | 1 thread: first thread · 3: walks · 6: trots · 12: gallops (一馬當先) |
 | Big screen | `/board` shows everyone on a clock face, every red thread between people, and a ranking. Each new thread makes all the dots swarm into a horse (tap the board to replay). |
 | Motion lab | `/lab` compares design options side by side (palettes, unravel, button, particles). |
 
 If two people scan each other, they are linked right away (two signed requests count as consent).
 
-## "Crypto" without a blockchain
+## Who can play
+
+| Way in | How it works |
+| --- | --- |
+| **Omamori holder** | The wallet signs a sign-in message that names this phone's game key. The server checks the signature (normal wallets, and smart wallets through ERC-1271). Then it reads `balanceOf(wallet, 1)` on the PIF12Nexus contract on Ethereum mainnet ([`0x7491…f67B`](https://etherscan.io/address/0x7491C2916958c4fE97144BBbF502a7A12fa0f67B)). Token id 1 is the Year of the Horse SBT. |
+| **Straight from the claim page** | After someone claims at claim.jasonjlai.net, the **去玩紅線馬** button signs a one-time pass and opens this game. The pass is good for 15 minutes and works once. If the mint is still on its way, the game keeps checking for up to 3 minutes. |
+| **Guest** | The host shares `https://<your-site>/?guest=<GUEST_CODE>` as a QR. A guest gets a horse without a wallet. Later the guest can tap **領到御守了？** in the footer and sign in. The horse and its threads stay. |
+
+Other rules:
+
+- One wallet has one horse. If the same wallet signs in on a new phone, the horse moves there and the old phone signs out.
+- The server does not store wallet addresses. It keeps an HMAC of the address (keyed by `WALLET_SALT`) only to find the same horse again.
+- Without the SBT and without the guest code, the API refuses to make a horse (`403`).
+
+## Signatures without gas
 
 Each phone makes an ECDSA P-256 key with WebCrypto. Your id is a hash of your public key.
 A request is signed by the person who scans. An accept is signed by the person who taps 綁上.
 The server checks both signatures and stores them with the thread. Each phone checks them again (`✓ 雙方簽名`).
-So nobody can fake a thread for someone else, and there are no wallets or gas fees.
+So nobody can fake a thread for someone else.
+Threads are not written to a blockchain. The chain is read only once, at sign-in, to check the omamori.
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173 (the API runs inside Vite, data kept in memory)
-npm run test:flow  # end-to-end API check: 8 scenarios incl. forged signatures
+GUEST_CODE=dev-guest npm run dev   # http://localhost:5173 (the API runs inside Vite, data kept in memory)
+npm run test:flow                  # end-to-end API check: 15 scenarios incl. forged signatures and passes
 ```
+
+- Open `http://localhost:5173/?guest=dev-guest` to play as a guest.
+- Wallet sign-in on localhost works only if `http://localhost:5173` is in the Privy app's allowed domains.
+  If it is not, the Privy wallet frame is blocked. The guest path still works.
 
 ## Deploy (Vercel + Upstash Redis)
 
 1. Import this repo at <https://vercel.com/new> (Vite is detected; no settings needed).
 2. In the project go to **Storage → Create → Upstash for Redis (free)** and connect it to the project.
    This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
-3. Optional: add an `ADMIN_KEY` env var so you can wipe test data before the event:
+3. Add the environment variables below, then redeploy.
+4. In the Privy dashboard, add the site's domain to **Allowed domains**. Without this step, wallet sign-in fails on the site.
+5. Before the event, wipe the test data:
    ```bash
    curl -X POST https://<your-site>/api/game -H 'content-type: application/json' -d '{"action":"reset","key":"<ADMIN_KEY>"}'
    ```
-4. Redeploy. Without Redis the API falls back to memory and loses data between requests, so step 2 is required.
+
+Without Redis the API falls back to memory and loses data between requests, so step 2 is required.
+
+| Variable | Needed? | What it does |
+| --- | --- | --- |
+| `GUEST_CODE` | For the guest QR | The code in `/?guest=…`. Without it, nobody can enter as a guest. |
+| `ADMIN_KEY` | Recommended | Lets you wipe all data with the `reset` call above. |
+| `RPC_URL` | Recommended for the event | Your own Ethereum mainnet RPC (for example Alchemy). Free public RPCs are the fallback. |
+| `WALLET_SALT` | Optional | Secret for the address HMAC. Defaults to the Redis token. Set it before the event and do not change it, or wallets lose their horses. |
+| `VITE_PRIVY_APP_ID` | Optional | Defaults to the PIF12 claim site's Privy app, so people get back the wallet that holds their omamori. |
 
 ## Files
 
 ```
-index.html, src/main.js   phone app (intro, sign-up, horse, QR, scanner, celebration)
+index.html, src/main.js   phone app (intro, sign-in, sign-up, horse, QR, scanner, celebration)
+src/privy.js              wallet sign-in with Privy (loaded only when someone signs in)
 src/horse.js              the SVG horse and its thread bands
 board.html, src/board.js  big-screen live board
 api/game.js               the whole API (one Vercel function)
 api/_lib/store.js         Upstash Redis, or an in-memory map for dev
+api/_lib/wallet.js        wallet signature check, SBT balance check, address HMAC
 shared/proto.js           signing format shared by phone and server
+shared/pif12.js           PIF12 contract, Privy app id, sign-in and pass messages
 scripts/flow-test.mjs     rerunnable API test
 ```

@@ -1,8 +1,18 @@
 // End-to-end check of the game API with the in-memory store.
 // Run: npm run test:flow
+// The two chain calls (SBT balance, smart-wallet signatures) are swapped for
+// local fakes, so the test needs no network.
 import assert from 'node:assert/strict';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { GET, POST } from '../api/game.js';
-import { msg, newKeys, sign } from '../shared/proto.js';
+import { chain } from '../api/_lib/wallet.js';
+import { idFromPub, msg, newKeys, sign, verify } from '../shared/proto.js';
+import { loginMessage, passMessage } from '../shared/pif12.js';
+
+const holders = new Set(); // lower-case addresses that "hold" the SBT
+chain.holds = async (a) => holders.has(a.toLowerCase());
+chain.verifyContractWallet = async () => false;
+process.env.GUEST_CODE = 'guest-test';
 
 const post = async (body) => {
   const r = await POST(new Request('http://x/api/game', { method: 'POST', body: JSON.stringify(body) }));
@@ -10,13 +20,38 @@ const post = async (body) => {
 };
 const get = async (q) => (await GET(new Request('http://x/api/game?' + new URLSearchParams(q)))).json();
 
+const wallet = (hasSbt = true) => {
+  const acct = privateKeyToAccount(generatePrivateKey());
+  if (hasSbt) holders.add(acct.address.toLowerCase());
+  return acct;
+};
+async function login(k, cred) {
+  const ts = Date.now();
+  return post({ action: 'login', pub: k.pub, ts, sig: await sign(k.jwk, msg('login', k.id, ts)), ...cred });
+}
+async function walletLogin(acct, k, { time = Date.now(), keyId = k.id, signer = acct } = {}) {
+  const message = loginMessage({ address: acct.address, key: keyId, time });
+  const signature = await signer.signMessage({ message });
+  return login(k, { wallet: { address: acct.address, message, signature } });
+}
+async function makePass(acct, { time = Date.now() } = {}) {
+  const pass = crypto.randomUUID().replace(/-/g, '');
+  const m = passMessage({ address: acct.address, pass, time });
+  return { a: acct.address, m, s: await acct.signMessage({ message: m }) };
+}
+async function register(k, name, id = k.id) {
+  const ts = Date.now();
+  const sig = await sign(k.jwk, msg('register', id, name, 'ask ' + name, '#c8312a', ts));
+  return post({ action: 'register', id, pub: k.pub, name, ask: 'ask ' + name, color: '#c8312a', ts, sig });
+}
 async function player(name) {
   const k = await newKeys();
-  const ts = Date.now();
-  const sig = await sign(k.jwk, msg('register', k.id, name, 'ask ' + name, '#c8312a', ts));
-  const r = await post({ action: 'register', pub: k.pub, name, ask: 'ask ' + name, color: '#c8312a', ts, sig });
-  assert.equal(r.status, 200, 'register ' + name);
-  return { ...k, name };
+  const acct = wallet(true);
+  const l = await walletLogin(acct, k);
+  assert.equal(l.status, 200, 'login ' + name);
+  assert.equal(l.me, null, 'new wallet gets a name tag first');
+  assert.equal((await register(k, name)).status, 200, 'register ' + name);
+  return { ...k, name, acct };
 }
 async function request(a, b) {
   const ts = Date.now();
@@ -93,6 +128,97 @@ const v1 = (await get({ a: 'ver', id: david.id })).v;
 await request(await player('Late'), david);
 assert.ok((await get({ a: 'ver', id: david.id })).v > v1);
 ok('version counter bumps on change');
+
+// ---------- sign-in with the PIF12 omamori (SBT) ----------
+
+// 9. Who may not get a horse.
+{
+  const k = await newKeys();
+  const nobody = wallet(false);
+  const r = await walletLogin(nobody, k);
+  assert.equal(r.status, 403);
+  assert.equal(r.error, 'no-sbt');
+  assert.equal((await login(k, {})).status, 403, 'no wallet and no guest code');
+  assert.equal((await register(k, 'Sneaky')).status, 403, 'register without signing in');
+  ok('no SBT, no wallet, or no sign-in: no horse (403)');
+}
+
+// 10. Wallet proofs that must fail.
+{
+  const k = await newKeys();
+  const other = await newKeys();
+  const eve = wallet(true);
+  const mallory = wallet(false);
+  assert.equal((await walletLogin(eve, k, { keyId: other.id })).status, 400, 'proof names another phone key');
+  assert.equal((await walletLogin(eve, k, { signer: mallory })).status, 401, 'signed by a different wallet');
+  assert.equal((await walletLogin(eve, k, { time: Date.now() - 20 * 60 * 1000 })).status, 400, 'old proof');
+  ok('wallet proof for another phone, forged or expired: rejected');
+}
+
+// 11. Same wallet on a new phone: same horse, threads kept, old phone locked out.
+{
+  const k2 = await newKeys();
+  const r = await walletLogin(david.acct, k2);
+  assert.equal(r.status, 200);
+  assert.equal(r.me.id, david.id);
+  assert.equal(r.me.key, k2.pub);
+  const moved = { ...k2, id: david.id };
+  const mine = await get({ a: 'me', id: david.id });
+  assert.equal(mine.friends.length, 12);
+  assert.equal((await request(david, await player('Old phone test'))).status, 401, 'old key no longer works');
+  assert.equal((await request(moved, await player('New phone test'))).status, 'pending');
+  // Every thread still checks out with the keys stored next to it.
+  const e = mine.friends.find((f) => f.id === jason.id).proof;
+  assert.ok(await verify(e.keys[e.from], msg('request', e.from, e.to, e.reqTs), e.reqSig));
+  assert.ok(await verify(e.keys[e.to], msg('accept', e.from, e.to, e.reqTs, e.accTs), e.accSig));
+  ok('same wallet on a new phone gets the same horse; threads still verify');
+}
+
+// 12. Guest code from the host, and a guest who later signs in with a wallet.
+{
+  const k = await newKeys();
+  assert.equal((await login(k, { guest: 'wrong' })).status, 403);
+  const r = await login(k, { guest: 'guest-test' });
+  assert.equal(r.status, 200);
+  assert.equal(r.holder, false);
+  const reg = await register(k, 'Guest');
+  assert.equal(reg.me.holder, false);
+  const up = await walletLogin(wallet(true), k);
+  assert.equal(up.me.id, k.id, 'the guest horse becomes the wallet horse');
+  assert.equal(up.me.holder, true);
+  ok('guest code works; a guest who signs in keeps the horse');
+}
+
+// 13. Pass from the claim page: waits for the mint, then works once.
+{
+  const fresh = wallet(false); // just claimed, mint not on chain yet
+  const pass = await makePass(fresh);
+  const k = await newKeys();
+  const early = await login(k, { pass });
+  assert.equal(early.status, 403);
+  assert.equal(early.error, 'no-sbt');
+  holders.add(fresh.address.toLowerCase()); // the mint lands
+  const r = await login(k, { pass });
+  assert.equal(r.status, 200);
+  assert.equal(r.me, null);
+  assert.equal((await register(k, 'Fresh')).me.holder, true);
+  assert.equal((await login(await newKeys(), { pass })).status, 409, 'a pass works once');
+  const old = await makePass(wallet(true), { time: Date.now() - 20 * 60 * 1000 });
+  assert.equal((await login(await newKeys(), { pass: old })).status, 400, 'pass older than 15 minutes');
+  ok('claim-page pass: waits for the mint, works once, expires');
+}
+
+// 14. No wallet address is stored or shown anywhere.
+{
+  const dump = JSON.stringify([...globalThis.__horseMem.entries()].map(([k, v]) => [k, v instanceof Set ? [...v] : v instanceof Map ? [...v] : v])).toLowerCase();
+  for (const a of holders) assert.ok(!dump.includes(a.slice(2)), 'address found in the store');
+  const all = JSON.stringify(await get({ a: 'me', id: david.id })) + JSON.stringify(await get({ a: 'board' }));
+  assert.ok(!all.includes('"wk"'), 'wallet hash leaked in the API');
+  ok('no wallet address in the store or the API');
+}
+
+// 15. A key id is always its own hash (sanity check for the new id field).
+assert.equal(await idFromPub(jason.pub), jason.id);
 
 console.log(checks.map((c) => '  ✓ ' + c).join('\n'));
 console.log(`\n${checks.length}/${checks.length} checks passed (store: ${board.store})`);

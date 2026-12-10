@@ -1,6 +1,7 @@
 import './style.css';
 import QRCode from 'qrcode';
-import { COLORS, COLOR_NAMES, GOAL, fixColor, msg, newKeys, sign, verify } from '../shared/proto.js';
+import { COLORS, COLOR_NAMES, GOAL, b64u, fixColor, idFromPub, msg, newKeys, sign, verify } from '../shared/proto.js';
+import { shortAddr } from '../shared/pif12.js';
 import { horseSVG, setupUnravel, stageOf } from './horse.js';
 import { holdButton, holdToTie } from './hold.js';
 import { questionFor } from './questions.js';
@@ -41,6 +42,7 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('on'), 2600);
 }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hhmm = (ts) => new Date(ts).toLocaleTimeString(timeLocale, { hour: '2-digit', minute: '2-digit', hour12: false });
 const meetUrl = (id) => `${location.origin}/?m=${encodeURIComponent(id)}`;
 const parseScan = (text) => {
@@ -64,16 +66,31 @@ let busy = false; // celebration on screen
 const queue = [];
 const dismissed = new Set();
 let pollTimer;
+let signingIn = false; // a sign-in screen is up: polling must not redraw the home screen
 
 // Opened from someone's QR with the phone camera: ?m=<their id>
-const deepMeet = new URLSearchParams(location.search).get('m');
-if (deepMeet) {
-  LS.set('pendingMeet', deepMeet);
-  history.replaceState(null, '', location.pathname);
+const params = new URLSearchParams(location.search);
+const deepMeet = params.get('m');
+if (deepMeet) LS.set('pendingMeet', deepMeet);
+// The host's guest link: ?guest=<code>. Lets this phone play without a wallet.
+if (params.get('guest')) LS.set('guest', params.get('guest'));
+// Language picked on the claim page: keep it after we clean the address bar.
+if (/^(zh|en)$/.test(params.get('lang') || '')) {
+  try { localStorage.setItem('horse.lang', params.get('lang')); } catch { /* private mode */ }
 }
+// From the claim page: #pass=<base64url JSON {a, m, s}>, signed by the wallet that just claimed.
+let pass = null;
+const passHash = location.hash.match(/^#pass=([\w-]+)$/);
+if (passHash) {
+  try { pass = JSON.parse(new TextDecoder().decode(b64u.dec(passHash[1]))); } catch { pass = null; }
+}
+// Keep codes and passes out of the address bar and the browser history.
+if (location.search || location.hash) history.replaceState(null, '', location.pathname);
 
 // ---------- screens ----------
-function renderIntro() {
+function renderIntro(note = '') {
+  signingIn = false;
+  const guest = LS.get('guest', null);
   app.innerHTML = `
   <section class="intro">
     <article class="invite enter">
@@ -87,18 +104,176 @@ function renderIntro() {
       <p class="sub">${t('introSub')}</p>
       ${t('introSubEn')}
     </article>
-    <button class="btn primary big" id="start">${t('start')}</button>
+    ${note ? `<p class="note warn">${esc(note)}</p>` : ''}
+    <button class="btn primary big" id="start">${t('signIn')}</button>
+    <p class="fine gate-note">${t('signInNote')}</p>
+    ${guest ? `<button class="btn" id="guest">${t('guestEnter')}</button>` : ''}
     ${LS.get('pendingMeet') ? `<p class="note">${t('invited')}</p>` : ''}
   </section>`;
-  $('#start').onclick = renderOnboard;
+  $('#start').onclick = () => signInWithWallet();
+  $('#guest')?.addEventListener('click', enterAsGuest);
 }
 
-function renderOnboard() {
+// ---------- sign-in ----------
+// Who may play: a wallet that holds the PIF12 Year of the Horse SBT (the
+// omamori), or a phone that opened the host's guest link. The wallet signs
+// once; after that this phone's own game key signs every thread, as before.
+const ERRORS = {
+  'no-sbt': 'noSbtTitle', 'pass used': 'passUsed', 'pass expired': 'passExpired', 'chain busy': 'chainBusy',
+  'sign-in did not load': 'privyDown', 'no wallet': 'noWallet', 'wallet required': 'walletRequired',
+  'sign in first': 'signInAgain', 'wallet already has a horse': 'walletHasHorse',
+};
+const errText = (err) => (ERRORS[err.message] ? t(ERRORS[err.message]) : err.message);
+
+function renderBusy(html) {
+  app.innerHTML = `<p class="loading">${html}</p>`;
+}
+
+async function login(cred, key) {
+  const ts = Date.now();
+  const sig = await sign(key.jwk, msg('login', key.id, ts));
+  return api.post({ action: 'login', pub: key.pub, ts, sig, ...cred });
+}
+
+// The server said yes: open my horse, or ask for a name tag first.
+async function enter(r, key) {
+  signingIn = false;
+  if (!r.me) return renderOnboard(key, r.holder);
+  const moved = !me || me.id !== r.me.id; // a horse that came over from another phone
+  me = { id: r.me.id, pub: key.pub, jwk: key.jwk, name: r.me.name, ask: r.me.ask, color: fixColor(r.me.color), holder: r.me.holder };
+  LS.set('me', me);
+  await loadState(true, moved);
+  schedule();
+  toast(moved ? t('welcomeBack') : t('sbtOk'));
+  meetPending();
+}
+
+// Leave a sign-in screen: back to my horse if I have one, else to the start.
+function backOut(note = '') {
+  signingIn = false;
+  if (!me) return renderIntro(note);
+  if (note) toast(note);
+  if (state) return renderHome();
+  loadState().then(() => schedule(), () => renderBusy(t('offline')));
+}
+
+// `key` is passed when a guest keeps their horse; otherwise a fresh key.
+async function signInWithWallet(key) {
+  signingIn = true;
+  key ||= await newKeys();
+  renderBusy(t('opening'));
+  let proof;
+  try {
+    proof = await (await import('./privy.js')).walletProof(key.id);
+  } catch (err) {
+    return backOut(err.cancelled ? '' : t('loginFail') + errText(err));
+  }
+  renderBusy(t('checkingSbt'));
+  try {
+    await enter(await login({ wallet: proof }, key), key);
+  } catch (err) {
+    if (err.message === 'no-sbt') return renderNoSbt(proof.address, key);
+    backOut(t('loginFail') + errText(err));
+  }
+}
+
+// From the claim page. The mint may still be on its way to the chain, so keep
+// trying for a few minutes (the pass is only used up once it works).
+async function signInWithPass(p, key) {
+  signingIn = true;
+  key ||= await newKeys();
+  renderBusy(t('checkingSbt'));
+  const until = Date.now() + 3 * 60 * 1000;
+  for (;;) {
+    try {
+      return await enter(await login({ pass: p }, key), key);
+    } catch (err) {
+      const waiting = err.message === 'no-sbt' || err.message === 'chain busy';
+      if (waiting && Date.now() < until) {
+        renderBusy(t('passMinting'));
+        await sleep(6000);
+        continue;
+      }
+      if (err.message === 'no-sbt') return renderNoSbt(p.a, key);
+      return backOut(errText(err));
+    }
+  }
+}
+
+async function enterAsGuest() {
+  signingIn = true;
+  const key = await newKeys();
+  renderBusy(t('loading'));
+  try {
+    await enter(await login({ guest: LS.get('guest', '') }, key), key);
+  } catch (err) {
+    backOut(t('loginFail') + errText(err));
+  }
+}
+
+function renderNoSbt(address, key) {
+  signingIn = true;
+  app.innerHTML = `
+  <section class="onboard enter">
+    <article class="paper gate">
+      <p class="eyebrow">PIF12 · ${t('omamori')}</p>
+      <h2 class="serif">${t('noSbtTitle')}</h2>
+      <p class="lead">${t('noSbtBody', { addr: `<code>${esc(shortAddr(address))}</code>` })}</p>
+      <button class="btn primary big" id="again">${t('checkAgain')}</button>
+      <button class="btn" id="other">${t('otherAccount')}</button>
+      ${me ? `<button class="btn ghost" id="back">${t('backToHorse')}</button>` : ''}
+      <p class="fine">${t('noSbtHelp')}</p>
+    </article>
+  </section>`;
+  $('#again').onclick = () => signInWithWallet(key);
+  $('#other').onclick = async () => {
+    renderBusy(t('opening'));
+    try {
+      await (await import('./privy.js')).walletLogout();
+    } catch { /* sign in again anyway */ }
+    signInWithWallet(key);
+  };
+  $('#back')?.addEventListener('click', () => backOut());
+}
+
+// This phone no longer holds the horse: the host reset the game, or the same
+// wallet signed in on another phone.
+function signedOut(note = '') {
+  me = null;
+  state = null;
+  LS.set('me', null);
+  clearTimeout(pollTimer);
+  closeSheet();
+  renderIntro(note);
+}
+
+function switchAccount() {
+  if (!confirm(t('switchConfirm'))) return;
+  signedOut();
+  import('./privy.js').then((m) => m.walletLogout()).catch(() => {});
+}
+
+// A guest who got an omamori: sign in with the same game key, so the horse stays.
+async function upgradeGuest() {
+  signInWithWallet({ id: await idFromPub(me.pub), pub: me.pub, jwk: me.jwk });
+}
+
+function meetPending() {
+  if (!me) return; // keep it for after sign-in
+  const pending = LS.get('pendingMeet');
+  if (pending) {
+    LS.set('pendingMeet', null);
+    sendRequest(pending);
+  }
+}
+
+function renderOnboard(key, holder) {
+  signingIn = false;
   let color = COLORS[Math.floor(Math.random() * COLORS.length)];
   app.innerHTML = `
   <section class="onboard enter">
     <article class="paper">
-      <p class="eyebrow">${t('step1')}</p>
+      <p class="eyebrow">${holder ? t('sbtOk') : t('guestTag')}</p>
       <h2 class="serif">${t('nameTag')}</h2>
       <form id="f">
         <label>${t('name')}
@@ -114,7 +289,7 @@ function renderOnboard() {
           </div>
         </fieldset>
         <button class="btn primary big" type="submit">${t('makeKey')}</button>
-        <p class="fine">${t('keyFine')}</p>
+        <p class="fine">${holder ? t('keyFine') : t('keyFineGuest')}</p>
       </form>
     </article>
   </section>`;
@@ -131,19 +306,16 @@ function renderOnboard() {
     btn.disabled = true;
     btn.textContent = t('makingKey');
     try {
-      const keys = await newKeys();
-      me = { ...keys, name: String(fd.get('name')).trim(), ask: String(fd.get('ask')).trim(), color };
+      me = { id: key.id, pub: key.pub, jwk: key.jwk, name: String(fd.get('name')).trim(), ask: String(fd.get('ask')).trim(), color, holder };
       await register();
       LS.set('me', me);
       await loadState();
       schedule();
-      const pending = LS.get('pendingMeet');
-      if (pending) {
-        LS.set('pendingMeet', null);
-        sendRequest(pending);
-      }
+      meetPending();
     } catch (err) {
-      toast(t('oops') + err.message);
+      me = null;
+      if (err.message === 'sign in first') return renderIntro(t('signInAgain'));
+      toast(t('oops') + errText(err));
       btn.disabled = false;
       btn.textContent = t('makeKey');
     }
@@ -153,7 +325,7 @@ function renderOnboard() {
 async function register() {
   const ts = Date.now();
   const sig = await sign(me.jwk, msg('register', me.id, me.name, me.ask, me.color, ts));
-  await api.post({ action: 'register', pub: me.pub, name: me.name, ask: me.ask, color: me.color, ts, sig });
+  await api.post({ action: 'register', id: me.id, pub: me.pub, name: me.name, ask: me.ask, color: me.color, ts, sig });
 }
 
 function renderHome(animate = -1) {
@@ -201,10 +373,23 @@ function renderHome(animate = -1) {
     <footer class="foot">
       <p>${t('myNumber', { code: esc(state.me.code || '—') })}</p>
       <p><a href="/board">${t('toBoard')}</a></p>
+      <p class="acct">${
+        me.holder
+          ? `${t('holderFoot')} · <a href="#" id="switch">${t('switchAccount')}</a>`
+          : `${t('guestFoot')} · <a href="#" id="upgrade">${t('upgrade')}</a>`
+      }</p>
     </footer>
   </section>`;
   $('#qr').onclick = openQR;
   $('#scan').onclick = openScan;
+  $('#switch')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    switchAccount();
+  });
+  $('#upgrade')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    upgradeGuest();
+  });
   if (n) {
     // 1A exploded view: tap the horse to see each friend's band with their name.
     const svg = app.querySelector('.horse-wrap svg');
@@ -224,7 +409,8 @@ async function checkProofs() {
     const el = app.querySelector(`[data-proof="${CSS.escape(f.id)}"]`);
     if (!el) continue;
     const e = f.proof;
-    const key = (id) => (id === state.me.id ? state.me.key : f.key);
+    // Prefer the keys stored with the thread: a horse that moved to a new phone has a new key.
+    const key = (id) => e?.keys?.[id] || (id === state.me.id ? state.me.key : f.key);
     let ok = false;
     if (e?.kind === 'request-accept') {
       ok = (await verify(key(e.from), msg('request', e.from, e.to, e.reqTs), e.reqSig)) &&
@@ -468,21 +654,28 @@ function nextCelebration() {
 }
 
 // ---------- sync ----------
-async function loadState(render = true) {
+// `quiet`: the horse just came over from another phone, so mark its threads as
+// seen instead of replaying a celebration for each one.
+async function loadState(render = true, quiet = false) {
   try {
     state = await api.get({ a: 'me', id: me.id });
   } catch (err) {
-    if (err.status === 404) {
-      // The server forgot us (e.g. dev restart). Our key still proves who we are.
-      await register();
-      state = await api.get({ a: 'me', id: me.id });
-    } else throw err;
+    // The server no longer knows this horse (e.g. the host reset the game).
+    if (err.status === 404) return signedOut(t('lostHorse'));
+    throw err;
+  }
+  // The same wallet signed in on another phone and took the horse there.
+  if (state.me.key !== me.pub) return signedOut(t('movedAway'));
+  if (state.me.holder !== me.holder) {
+    me.holder = state.me.holder;
+    LS.set('me', me);
   }
   lastVer = state.v;
   let fresh = false;
   state.friends.forEach((f, i) => {
     if (!seen.has(f.id)) {
       seen.add(f.id);
+      if (quiet) return;
       fresh = true;
       queue.push({ friend: f, n: i + 1 });
       if (f.id === waitingFor) {
@@ -514,7 +707,7 @@ function schedule(ms) {
   pollTimer = setTimeout(tick, ms ?? (fast ? 1500 : 4000));
 }
 async function tick() {
-  if (me && !document.hidden) {
+  if (me && !document.hidden && !signingIn) {
     try {
       const { v } = await api.get({ a: 'ver', id: me.id });
       if (v !== lastVer) await loadState(sheet !== 'req');
@@ -529,6 +722,12 @@ document.addEventListener('visibilitychange', () => !document.hidden && schedule
 $('.top nav').innerHTML = `<a class="pill" href="/board">${t('board')}</a>${langButton()}`;
 wireLang($('.top'));
 (async function boot() {
+  // From the claim page with a pass. A guest keeps their horse; a holder who
+  // already plays on this phone just carries on.
+  if (pass && !me?.holder) {
+    const key = me ? { id: await idFromPub(me.pub), pub: me.pub, jwk: me.jwk } : null;
+    return signInWithPass(pass, key);
+  }
   if (!me) return renderIntro();
   app.innerHTML = `<p class="loading">${t('loading')}</p>`;
   try {
@@ -536,10 +735,6 @@ wireLang($('.top'));
   } catch {
     app.innerHTML = `<p class="loading">${t('offline')}</p>`;
   }
-  const pending = LS.get('pendingMeet');
-  if (pending) {
-    LS.set('pendingMeet', null);
-    sendRequest(pending);
-  }
+  meetPending();
   schedule();
 })();
