@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#e6dfd2" />
+    <title>抽獎名單 · 紅線馬</title>
+    <link rel="icon" href="/favicon.svg" />
+  </head>
+  <body>
+    <main class="admin">
+      <p class="a-eyebrow">PIF12 紅線馬 · 主持人用</p>
+      <h1>抽獎名單</h1>
+
+      <form id="keyForm" class="paper a-card" hidden>
+        <label for="key">管理密碼</label>
+        <input id="key" name="password" type="password" autocomplete="current-password" required />
+        <button class="btn primary a-wide" type="submit">查看名單</button>
+        <p class="a-note">就是 Vercel 環境變數裡的 <code>ADMIN_KEY</code>。只記在這個分頁，關掉分頁就忘記。</p>
+      </form>
+
+      <section id="list" hidden>
+        <div class="paper a-card">
+          <label class="a-min" for="min">至少<input id="min" type="number" min="0" max="999" inputmode="numeric" />條紅線算達標</label>
+          <p id="summary" class="a-summary"></p>
+          <button id="dl" class="btn primary a-wide" type="button">下載達標名單（CSV）</button>
+          <button id="copy" class="btn a-wide" type="button">複製達標名單</button>
+          <p class="a-meta"><span id="updated"></span> · <button id="refresh" class="a-link" type="button">重新整理</button></p>
+        </div>
+        <ul id="rows" class="a-rows"></ul>
+        <p class="a-foot">
+          <button id="dlAll" class="a-link" type="button">下載全部的馬（留底用）</button>
+          <button id="logout" class="a-link" type="button">登出</button>
+        </p>
+      </section>
+
+      <p id="msg" class="a-msg" role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="/src/admin.js"></script>
+  </body>
+</html>

@@ -24,6 +24,7 @@ The look follows Jason's PIF12 invitation: paper, ink, red thread and gold.
 | 5. Grow | 1 thread: first thread · 3: walks · 6: trots · 12: gallops (一馬當先) |
 | Big screen | `/board` shows everyone on a clock face, every red thread between people, and a ranking. Each new thread makes all the dots swarm into a horse (tap the board to replay). |
 | Motion lab | `/lab` compares design options side by side (palettes, unravel, button, particles). |
+| Host page | `/admin` lists every horse by thread count and saves the raffle list (needs `ADMIN_KEY`). See [Raffle list](#raffle-list-host-only). |
 
 If two people scan each other, they are linked right away (two signed requests count as consent).
 
@@ -41,6 +42,21 @@ Other rules:
 - The server does not store wallet addresses. It keeps an HMAC of the address (keyed by `WALLET_SALT`) only to find the same horse again.
 - Without the SBT and without the guest code, the API refuses to make a horse (`403`).
 
+## Raffle list (host only)
+
+Open `https://<your-site>/admin` and enter the `ADMIN_KEY`.
+
+- The page lists every horse by number of red threads. Each friend counts once.
+- The threshold starts at 12, the gallop level (一馬當先). You can change it on the page.
+- **下載達標名單** saves a CSV of the horses at or above the threshold.
+  Columns: horse number, name, threads, threads with omamori holders, holder or guest, join time.
+- **複製達標名單** copies one line per horse (`#number name`) for a lucky-draw tool.
+- **下載全部的馬** saves every horse, for your records.
+- If "threads with omamori holders" is much lower than the total, extra guest horses may be tied to that player.
+- The list has no wallet addresses, because the server does not store them.
+- The page only reads data. It cannot wipe anything. The key stays in that browser tab until the tab closes.
+- Save the list before you run `reset`. A reset deletes every horse and every thread.
+
 ## Signatures without gas
 
 Each phone makes an ECDSA P-256 key with WebCrypto. Your id is a hash of your public key.
@@ -54,7 +70,7 @@ Threads are not written to a blockchain. The chain is read only once, at sign-in
 ```bash
 npm install
 GUEST_CODE=dev-guest npm run dev   # http://localhost:5173 (the API runs inside Vite, data kept in memory)
-npm run test:flow                  # end-to-end API check: 15 scenarios incl. forged signatures and passes
+npm run test:flow                  # end-to-end API check: 16 scenarios incl. forged signatures, passes and the raffle list
 ```
 
 - Open `http://localhost:5173/?guest=dev-guest` to play as a guest.
@@ -78,7 +94,7 @@ Without Redis the API falls back to memory and loses data between requests, so s
 | Variable | Needed? | What it does |
 | --- | --- | --- |
 | `GUEST_CODE` | For the guest QR | The code in `/?guest=…`. Without it, nobody can enter as a guest. |
-| `ADMIN_KEY` | Recommended | Lets you wipe all data with the `reset` call above. |
+| `ADMIN_KEY` | For `/admin` | Password for the host page `/admin` (raffle list) and for the `reset` call above. |
 | `RPC_URL` | Recommended for the event | Your own Ethereum mainnet RPC (for example Alchemy). Free public RPCs are the fallback. |
 | `WALLET_SALT` | Optional | Secret for the address HMAC. Defaults to the Redis token. Set it before the event and do not change it, or wallets lose their horses. |
 | `VITE_PRIVY_APP_ID` | Optional | Defaults to the PIF12 claim site's Privy app, so people get back the wallet that holds their omamori. |
@@ -90,6 +106,7 @@ index.html, src/main.js   phone app (intro, sign-in, sign-up, horse, QR, scanner
 src/privy.js              wallet sign-in with Privy (loaded only when someone signs in)
 src/horse.js              the SVG horse and its thread bands
 board.html, src/board.js  big-screen live board
+admin.html, src/admin.js  host page: raffle list and CSV download (needs ADMIN_KEY)
 api/game.js               the whole API (one Vercel function)
 api/_lib/store.js         Upstash Redis, or an in-memory map for dev
 api/_lib/wallet.js        wallet signature check, SBT balance check, address HMAC

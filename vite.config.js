@@ -37,7 +37,7 @@ export default defineConfig({
   server: { host: true },
   build: {
     rollupOptions: {
-      input: { main: resolve(import.meta.dirname, 'index.html'), board: resolve(import.meta.dirname, 'board.html'), lab: resolve(import.meta.dirname, 'lab.html') },
+      input: { main: resolve(import.meta.dirname, 'index.html'), board: resolve(import.meta.dirname, 'board.html'), lab: resolve(import.meta.dirname, 'lab.html'), admin: resolve(import.meta.dirname, 'admin.html') },
     },
   },
 });

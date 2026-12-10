@@ -217,7 +217,40 @@ ok('version counter bumps on change');
   ok('no wallet address in the store or the API');
 }
 
-// 15. A key id is always its own hash (sanity check for the new id field).
+// 15. Raffle list for the host page /admin: needs the admin key, counts each
+// friend once, marks guests, and carries no wallet data.
+{
+  delete process.env.ADMIN_KEY;
+  assert.equal((await post({ action: 'export', key: 'x' })).status, 503, 'no admin key on the server');
+  process.env.ADMIN_KEY = 'admin-test';
+  assert.equal((await post({ action: 'export' })).status, 403, 'no key');
+  assert.equal((await post({ action: 'export', key: 'wrong' })).status, 403, 'wrong key');
+
+  // A guest tied to Jason. Scanning again must not add a second thread.
+  const k = await newKeys();
+  await login(k, { guest: 'guest-test' });
+  await register(k, 'Visitor');
+  const visitor = { ...k, name: 'Visitor' };
+  await request(visitor, jason);
+  await accept(visitor, jason);
+  assert.equal((await request(visitor, jason)).status, 'friends');
+
+  const r = await post({ action: 'export', key: 'admin-test' });
+  assert.equal(r.status, 200);
+  assert.equal(r.goal, 12);
+  const row = (name) => r.players.find((p) => p.name === name);
+  assert.equal(r.players[0].name, 'David', 'most threads first');
+  assert.deepEqual([row('David').threads, row('David').holderThreads, row('David').holder], [12, 12, true]);
+  assert.deepEqual([row('Jason').threads, row('Jason').holderThreads], [2, 1], 'one thread from a holder, one from a guest');
+  assert.deepEqual([row('Visitor').threads, row('Visitor').holderThreads, row('Visitor').holder], [1, 1, false]);
+  assert.match(row('David').code, /^\d{3,4}$/);
+  const text = JSON.stringify(r).toLowerCase();
+  for (const field of ['"wk"', '"pub"', '"key"', '"id"']) assert.ok(!text.includes(field), field + ' in the raffle list');
+  for (const a of holders) assert.ok(!text.includes(a.slice(2)), 'address in the raffle list');
+  ok('raffle list: admin key only, one thread per friend, guests marked, no wallet data');
+}
+
+// 16. A key id is always its own hash (sanity check for the new id field).
 assert.equal(await idFromPub(jason.pub), jason.id);
 
 console.log(checks.map((c) => '  ✓ ' + c).join('\n'));

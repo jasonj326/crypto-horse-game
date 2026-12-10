@@ -1,0 +1,34 @@
+/* Host page /admin (raffle list). Builds on style.css: palette, paper card, buttons, inputs.
+   In the build, this file loads before style.css, so a rule here must be more
+   specific than the style.css rule it changes (for example .admin .a-wide over .btn). */
+.admin { position: relative; z-index: 1; max-width: 560px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 48px; font-size: 18px; }
+.a-eyebrow { margin: 0; color: var(--ink2); font-size: 14px; letter-spacing: 0.12em; }
+.admin h1 { font-size: 34px; letter-spacing: 0.08em; margin: 4px 0 18px; }
+.a-card { margin-bottom: 18px; }
+.a-card label { font-size: 18px; }
+.admin .a-wide { display: block; width: 100%; margin-top: 12px; font-size: 18px; }
+.a-note { margin: 14px 0 0; color: var(--ink2); font-size: 15px; }
+
+.a-min { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 600; }
+.a-min input { display: inline-block; width: 4.5em; margin: 0; padding: 8px 10px; text-align: center; font-size: 22px; font-weight: 700; }
+.a-summary { margin: 14px 0 4px; font-size: 19px; }
+.a-summary b { font-size: 26px; color: var(--red2); }
+.a-summary span { display: block; color: var(--ink2); font-size: 16px; }
+.a-meta { margin: 12px 0 0; color: var(--ink2); font-size: 15px; }
+
+.a-link { appearance: none; border: 0; padding: 4px 0; background: none; color: var(--red2); font: inherit; text-decoration: underline; cursor: pointer; }
+
+.a-rows { list-style: none; margin: 0; padding: 0; }
+.a-rows li { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px; align-items: baseline; padding: 12px 4px; border-bottom: 1px solid rgba(35, 31, 28, 0.12); }
+.a-rows li.out { opacity: 0.55; }
+.a-rows li.a-divider { display: block; padding: 22px 4px 6px; color: var(--ink2); font-size: 15px; font-weight: 600; letter-spacing: 0.06em; }
+.a-code { font-family: ui-monospace, Menlo, monospace; color: var(--ink2); font-size: 16px; }
+.a-name { font-size: 19px; font-weight: 600; overflow-wrap: anywhere; }
+.a-n { color: var(--ink2); font-size: 15px; white-space: nowrap; }
+.a-n b { font-size: 26px; color: var(--ink); }
+.a-rows li.in .a-n b { color: var(--red); }
+.a-sub { grid-column: 2 / -1; color: var(--ink2); font-size: 14px; }
+
+.a-foot { display: flex; justify-content: space-between; gap: 16px; margin: 22px 0 0; font-size: 16px; }
+.a-msg { min-height: 1.6em; margin: 16px 0 0; color: var(--ink2); font-size: 16px; }
+.a-msg.bad { color: var(--red2); font-weight: 600; }

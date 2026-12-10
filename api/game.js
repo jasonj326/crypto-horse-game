@@ -3,7 +3,7 @@
 //   GET  ?a=me&id=X      -> my profile, friends, incoming/outgoing requests
 //   GET  ?a=board        -> everyone + every red thread (big screen)
 //   GET  ?a=code&c=123   -> find a horse by its short number
-//   POST {action: login | register | request | respond | reset}
+//   POST {action: login | register | request | respond | export | reset}
 //
 // Who may play: a wallet that holds the PIF12 Year of the Horse SBT (the
 // omamori), or someone with the host's guest code. `login` checks that once and
@@ -11,7 +11,7 @@
 // phone's own P-256 key, as before.
 import { store } from './_lib/store.js';
 import { chain, signedBy, walletKey } from './_lib/wallet.js';
-import { COLORS, fixColor, idFromPub, msg, verify } from '../shared/proto.js';
+import { COLORS, GOAL, fixColor, idFromPub, msg, verify } from '../shared/proto.js';
 import { LOGIN_TTL, PASS_TTL, readMessage } from '../shared/pif12.js';
 
 const SKEW = 10 * 60 * 1000; // signed timestamps must be within 10 minutes
@@ -257,6 +257,27 @@ export async function POST(request) {
       await bump(from, to);
     }
     return json({ ok: true });
+  }
+
+  // Raffle list for the host page /admin: every horse with its thread count.
+  // Needs the admin key. Threads are counted per friend, so a pair counts once.
+  // The list has no wallet data, because the store keeps none.
+  if (action === 'export') {
+    if (!process.env.ADMIN_KEY) return fail('admin key not set', 503);
+    if (body.key !== process.env.ADMIN_KEY) return fail('nope', 403);
+    const players = await getPlayers(await store.smembers('players'));
+    const holders = new Set(players.filter((p) => p.holder).map((p) => p.id));
+    const friends = await Promise.all(players.map((p) => store.smembers(`f:${p.id}`)));
+    const rows = players.map((p, i) => ({
+      code: p.code,
+      name: p.name,
+      holder: !!p.holder,
+      threads: friends[i].length,
+      holderThreads: friends[i].filter((f) => holders.has(f)).length,
+      joined: p.joined,
+    }));
+    rows.sort((x, y) => y.threads - x.threads || x.joined - y.joined);
+    return json({ goal: GOAL, at: Date.now(), players: rows });
   }
 
   if (action === 'reset') {
