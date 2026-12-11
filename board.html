@@ -13,11 +13,15 @@
       <div class="b-title">
         <h1 data-t="boardTitle">紅線牆</h1>
         <p data-t="boardCount"><b id="nThreads">0</b> 條紅線 · <b id="nHorses">0</b> 匹馬</p>
+        <p class="b-tip" data-t="tapName">點名字，看對方想聊什麼。字太小可以兩指放大。</p>
       </div>
       <div class="b-nav"><a class="pill dark" href="/" data-t="myHorse">我的馬</a><span id="langSlot"></span></div>
     </header>
     <main class="b-main">
-      <div class="web"><svg id="web" viewBox="-500 -500 1000 1000" preserveAspectRatio="xMidYMid meet"></svg></div>
+      <div class="web">
+        <svg id="web" viewBox="-500 -500 1000 1000" preserveAspectRatio="xMidYMid meet"></svg>
+        <div id="names" class="b-names"></div>
+      </div>
       <aside class="b-side">
         <section class="rank">
           <h2 data-t="most">誰綁最多 <span>Most threads</span></h2>
@@ -30,6 +34,7 @@
       </aside>
     </main>
     <p id="feed" class="feed" aria-live="polite"></p>
+    <div id="who" class="b-who" hidden></div>
     <script type="module" src="/src/board.js"></script>
   </body>
 </html>

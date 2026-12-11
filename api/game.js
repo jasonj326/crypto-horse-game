@@ -1,7 +1,7 @@
 // One small API for the whole game.
 //   GET  ?a=ver&id=X     -> cheap change counter (phones poll this)
 //   GET  ?a=me&id=X      -> my profile, friends, incoming/outgoing requests
-//   GET  ?a=board        -> everyone + every red thread (big screen)
+//   GET  ?a=board        -> everyone (name, topic, thread count) + every red thread (big screen)
 //   GET  ?a=code&c=123   -> find a horse by its short number
 //   POST {action: login | register | request | respond | export | guest | reset}
 //
@@ -115,7 +115,8 @@ export async function GET(request) {
       return [x, y, Number(at)];
     });
     return json({
-      players: players.map((p) => ({ id: p.id, name: p.name, color: fixColor(p.color), joined: p.joined, n: count[p.id] || 0 })),
+      // ask = the "Ask me about" topic from the name tag. The board shows it when someone taps a name.
+      players: players.map((p) => ({ id: p.id, name: p.name, ask: p.ask || '', color: fixColor(p.color), joined: p.joined, n: count[p.id] || 0 })),
       edges: edges.sort((x, y) => x[2] - y[2]),
       v: Number(v) || 0,
       store: store.kind,

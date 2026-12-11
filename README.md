@@ -22,7 +22,7 @@ The look follows Jason's PIF12 invitation: paper, ink, red thread and gold.
 | 4. Tie the thread | You see their request and **hold** 按住綁上 until the red thread winds round. Both phones celebrate and show the **same** conversation question. |
 | Tap your horse | Its bands slide apart (exploded view) with each friend's name. |
 | 5. Grow | 1 thread: first thread · 3: walks · 6: trots · 12: gallops (一馬當先) |
-| Big screen | `/board` shows everyone on a clock face, every red thread between people, and a ranking. Each new thread makes all the dots swarm into a horse (tap the board to replay). |
+| Big screen | `/board` shows everyone on a clock face, every red thread between people, and a ranking. Tap a name, a dot or a ranking row to see what that person likes to talk about (the "Ask me about" topic from their name tag). The card has no button to tie a thread: people still meet and scan each other's QR. Names always stay on screen: on a phone the clock shrinks and long names wrap, and on a crowded board all names get smaller (people can pinch to zoom). Each new thread makes all the dots swarm into a horse (tap an empty part of the clock to replay). Anyone can open `/board`, so the names and topics on it are public. |
 | Motion lab | `/lab` compares design options side by side (palettes, unravel, button, particles). |
 | Host page | `/admin` (needs `ADMIN_KEY`) opens or closes guest entry and shows the guest QR. It also lists every horse by thread count, saves the raffle list, and wipes the test data before the event. See [Host page](#host-page-admin). |
 

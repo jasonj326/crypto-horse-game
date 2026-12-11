@@ -144,6 +144,10 @@ const S = {
   join: ['掃我加入<br /><span>Scan to join</span>', 'Scan to join'],
   clockSub: ['條紅線 threads', 'threads'],
   feedTied: ['{a} × {b} 綁上紅線', '{a} × {b} tied a thread'],
+  tapName: ['點名字，看對方想聊什麼。字太小可以兩指放大。', 'Tap a name to see their topic. Pinch to zoom in.'],
+  whoThreads: ['已綁 {n} 條紅線', 'Red threads: {n}'],
+  whoNoAsk: ['{name} 還沒寫想聊的主題，直接去打聲招呼吧。', '{name} has not written a topic yet. Just go and say hi.'],
+  whoHint: ['想綁紅線？先找 {name} 聊聊，再掃對方手機上的 QR。', 'Want a red thread? Talk with {name} first, then scan the QR on their phone.'],
 };
 
 // Horse stages, keyed by stageOf().key
