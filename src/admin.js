@@ -1,9 +1,10 @@
-// Host page /admin, in two parts:
+// Host page /admin, in three parts:
 //   Guest entry: open, replace or close it, and show the guest QR (in the page,
 //   full screen for guests to scan, or as a PNG to print).
 //   Raffle list: every horse by number of red threads. It saves the horses
 //   that reach the threshold as a CSV file.
-// The page cannot delete horses or threads.
+//   Wipe: delete every horse and thread before the event. The host must type
+//   a word first, so a stray tap during the event cannot wipe the game.
 // The admin key stays in sessionStorage, so it is gone when the tab closes.
 import './style.css';
 import './admin.css';
@@ -226,6 +227,28 @@ async function copyList() {
   }
 }
 
+// ---------- wipe (once, before the event) ----------
+
+const WIPE_WORD = '清空';
+
+// The server keeps the guest code through a wipe, so a guest QR on show still works.
+async function wipe() {
+  const n = data ? data.players.length : 0;
+  const typed = prompt(`清空遊戲資料？\n會刪掉全部 ${n} 匹馬和所有紅線，不能復原。訪客 QR 會保留。\n確定的話，請輸入「${WIPE_WORD}」兩個字：`);
+  if (typed === null) return; // the host tapped Cancel
+  if (typed.trim() !== WIPE_WORD) return flash(`沒有清空：要輸入「${WIPE_WORD}」兩個字才會執行。`, true);
+  const key = sessionStorage.getItem(KEY) || '';
+  flash('清空中…');
+  try {
+    await call({ action: 'reset', key });
+  } catch (err) {
+    if (err.status === 403) return logout(err.message);
+    return flash(err.message, true);
+  }
+  await load(key);
+  flash(`已清空：刪掉 ${n} 匹馬和所有紅線。訪客 QR 照常可以用。`);
+}
+
 // ---------- wiring ----------
 
 $('#min').value = GOAL;
@@ -242,6 +265,7 @@ $('#dl').addEventListener('click', () => {
 $('#dlAll').addEventListener('click', () => save(data.players, 'all'));
 $('#copy').addEventListener('click', copyList);
 $('#logout').addEventListener('click', () => logout());
+$('#wipe').addEventListener('click', wipe);
 
 $('#guestOpen').addEventListener('click', () => guestAction('new', '已開放訪客入場。'));
 $('#guestNew').addEventListener('click', () =>

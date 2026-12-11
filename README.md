@@ -24,7 +24,7 @@ The look follows Jason's PIF12 invitation: paper, ink, red thread and gold.
 | 5. Grow | 1 thread: first thread · 3: walks · 6: trots · 12: gallops (一馬當先) |
 | Big screen | `/board` shows everyone on a clock face, every red thread between people, and a ranking. Each new thread makes all the dots swarm into a horse (tap the board to replay). |
 | Motion lab | `/lab` compares design options side by side (palettes, unravel, button, particles). |
-| Host page | `/admin` (needs `ADMIN_KEY`) opens or closes guest entry and shows the guest QR. It also lists every horse by thread count and saves the raffle list. See [Host page](#host-page-admin). |
+| Host page | `/admin` (needs `ADMIN_KEY`) opens or closes guest entry and shows the guest QR. It also lists every horse by thread count, saves the raffle list, and wipes the test data before the event. See [Host page](#host-page-admin). |
 
 If two people scan each other, they are linked right away (two signed requests count as consent).
 
@@ -47,7 +47,6 @@ Other rules:
 ## Host page (/admin)
 
 Open `https://<your-site>/admin` and enter the `ADMIN_KEY`. The key stays in that browser tab until the tab closes.
-The page cannot delete horses or threads.
 
 ### Guest entry
 
@@ -72,7 +71,13 @@ The big screen's "Scan to join" QR (`/board`) has no guest code, because anyone 
 - **下載全部的馬** saves every horse, for your records.
 - If "threads with omamori holders" is much lower than the total, extra guest horses may be tied to that player.
 - The list has no wallet addresses, because the server does not store them.
-- Save the list before you run `reset`. A reset deletes every horse and every thread.
+- Save the list before you wipe the game. A wipe deletes every horse and every thread.
+
+### Wipe the game
+
+**清空遊戲資料**, at the bottom of the page, deletes every horse and every thread, test horses too. Use it once, before the event.
+You must type 清空 to confirm, so a stray tap during the event cannot wipe the game.
+Guest entry stays as it is. A wipe cannot be undone, so save **下載全部的馬** first if you want a record.
 
 ## Signatures without gas
 
@@ -101,7 +106,8 @@ npm run test:flow                  # end-to-end API check: 17 scenarios incl. fo
    This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
 3. Add the environment variables below, then redeploy.
 4. In the Privy dashboard, add the site's domain to **Allowed domains**. Without this step, wallet sign-in fails on the site.
-5. Before the event, wipe the test data (guest entry stays as it is):
+5. Before the event, wipe the test data with **清空遊戲資料** on `/admin`. Guest entry stays as it is.
+   The same call from a terminal:
    ```bash
    curl -X POST https://<your-site>/api/game -H 'content-type: application/json' -d '{"action":"reset","key":"<ADMIN_KEY>"}'
    ```

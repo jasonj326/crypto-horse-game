@@ -42,5 +42,10 @@
 .a-sub { grid-column: 2 / -1; color: var(--ink2); font-size: 14px; }
 
 .a-foot { display: flex; justify-content: space-between; gap: 16px; margin: 22px 0 0; font-size: 16px; }
+
+/* Wipe the game: far down the page, with a red outline instead of a red fill. */
+.a-wipe-h { margin-top: 44px; }
+.admin .a-wipe-note { margin-top: 0; }
+.admin .a-wipe-btn { background: #fff; color: var(--red2); box-shadow: 0 0 0 1.5px var(--red2) inset; }
 .a-msg { min-height: 1.6em; margin: 16px 0 0; color: var(--ink2); font-size: 16px; }
 .a-msg.bad { color: var(--red2); font-weight: 600; }
