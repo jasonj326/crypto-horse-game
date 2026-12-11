@@ -63,7 +63,11 @@ function Bridge() {
   const { ready, authenticated, logout } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
   const { signMessage } = useSignMessage();
-  const { login } = useLogin({ onError: (code) => finish(null, cancelled(String(code))) });
+  // Only "the person closed the window" is a quiet cancel. Any other code
+  // (for example an account clash) goes back to the page so it can be shown.
+  const { login } = useLogin({
+    onError: (code) => finish(null, code === 'exited_auth_flow' ? cancelled(String(code)) : new Error(String(code))),
+  });
 
   useEffect(() => {
     const j = job;
