@@ -84,8 +84,11 @@ const passHash = location.hash.match(/^#pass=([\w-]+)$/);
 if (passHash) {
   try { pass = JSON.parse(new TextDecoder().decode(b64u.dec(passHash[1]))); } catch { pass = null; }
 }
+// Back from LINE or Google sign-in: Privy reads its code from the address bar,
+// so leave the address alone and finish the sign-in at boot.
+const oauthReturn = [...params.keys()].some((k) => k.startsWith('privy_oauth_'));
 // Keep codes and passes out of the address bar and the browser history.
-if (location.search || location.hash) history.replaceState(null, '', location.pathname);
+if (!oauthReturn && (location.search || location.hash)) history.replaceState(null, '', location.pathname);
 
 // ---------- screens ----------
 function renderIntro(note = '') {
@@ -727,6 +730,10 @@ wireLang($('.top'));
   if (pass && !me?.holder) {
     const key = me ? { id: await idFromPub(me.pub), pub: me.pub, jwk: me.jwk } : null;
     return signInWithPass(pass, key);
+  }
+  if (oauthReturn && !me?.holder) {
+    const key = me ? { id: await idFromPub(me.pub), pub: me.pub, jwk: me.jwk } : null;
+    return signInWithWallet(key);
   }
   if (!me) return renderIntro();
   app.innerHTML = `<p class="loading">${t('loading')}</p>`;
