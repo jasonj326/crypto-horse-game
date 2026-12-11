@@ -24,7 +24,7 @@ The look follows Jason's PIF12 invitation: paper, ink, red thread and gold.
 | 5. Grow | 1 thread: first thread · 3: walks · 6: trots · 12: gallops (一馬當先) |
 | Big screen | `/board` shows everyone on a clock face, every red thread between people, and a ranking. Tap a name, a dot or a ranking row to see what that person likes to talk about (the "Ask me about" topic from their name tag). The card has no button to tie a thread: people still meet and scan each other's QR. Names always stay on screen: on a phone the clock shrinks and long names wrap, and on a crowded board all names get smaller (people can pinch to zoom). Each new thread makes all the dots swarm into a horse (tap an empty part of the clock to replay). Anyone can open `/board`, so the names and topics on it are public. |
 | Motion lab | `/lab` compares design options side by side (palettes, unravel, button, particles). |
-| Host page | `/admin` (needs `ADMIN_KEY`) opens or closes guest entry and shows the guest QR. It also lists every horse by thread count, saves the raffle list, and wipes the test data before the event. See [Host page](#host-page-admin). |
+| Host page | `/admin` (needs `ADMIN_KEY`) opens or closes guest entry and shows the guest QR. It also lists every horse by thread count, draws raffle winners on a wheel, saves the raffle list, and wipes the test data before the event. See [Host page](#host-page-admin). |
 
 If two people scan each other, they are linked right away (two signed requests count as consent).
 
@@ -61,10 +61,18 @@ Open `https://<your-site>/admin` and enter the `ADMIN_KEY`. The key stays in tha
 
 The big screen's "Scan to join" QR (`/board`) has no guest code, because anyone can open `/board`. Show the guest QR from this page instead.
 
-### Raffle list
+### Raffle
 
 - The page lists every horse by number of red threads. Each friend counts once.
-- The threshold starts at 12, the gallop level (一馬當先). You can change it on the page.
+- The threshold starts at 12, the gallop level (一馬當先). Tap 3, 6, 9, 12, 15 or 18, or type a number in 自填.
+- **開始抽獎** reloads the list and opens a full-screen wheel. Each horse at or above the threshold gets one slice,
+  guests included. Pick 1, 2 or 3 winners first (1 by default). The wheel spins once for each winner.
+- The browser's crypto random source picks the winner before the wheel turns. The spin only shows the result,
+  so every horse on the wheel has the same chance.
+- **這位不在現場，重抽這一位** takes that winner off the wheel and spins again for the same place.
+- Winners are kept in this browser, so a reload does not lose them and a later draw skips them.
+  **清除抽獎紀錄** forgets them. A wipe forgets them too. Another device has its own record.
+- On a projector, the wheel is on the left and the winner on the right. Put the browser in full screen first.
 - **下載達標名單** saves a CSV of the horses at or above the threshold.
   Columns: horse number, name, threads, threads with omamori holders, holder or guest, join time.
 - **複製達標名單** copies one line per horse (`#number name`) for a lucky-draw tool.

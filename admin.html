@@ -38,11 +38,33 @@
       </section>
 
       <section id="list" hidden>
-        <h2 class="a-h2">抽獎名單</h2>
+        <h2 class="a-h2">抽獎</h2>
         <div class="paper a-card">
-          <label class="a-min" for="min">至少<input id="min" type="number" min="0" max="999" inputmode="numeric" />條紅線算達標</label>
+          <p class="a-label">門檻：至少幾條紅線</p>
+          <div id="minChips" class="a-chips" role="group" aria-label="門檻">
+            <button class="a-chip" type="button" data-min="3">3</button>
+            <button class="a-chip" type="button" data-min="6">6</button>
+            <button class="a-chip" type="button" data-min="9">9</button>
+            <button class="a-chip" type="button" data-min="12">12</button>
+            <button class="a-chip" type="button" data-min="15">15</button>
+            <button class="a-chip" type="button" data-min="18">18</button>
+          </div>
+          <label class="a-min" for="min">自填<input id="min" type="number" min="0" max="999" inputmode="numeric" />條紅線以上</label>
           <p id="summary" class="a-summary"></p>
-          <button id="dl" class="btn primary a-wide" type="button">下載達標名單（CSV）</button>
+          <p class="a-label">抽幾位</p>
+          <div id="countChips" class="a-chips" role="group" aria-label="抽幾位">
+            <button class="a-chip" type="button" data-count="1" aria-pressed="true">1 位</button>
+            <button class="a-chip" type="button" data-count="2" aria-pressed="false">2 位</button>
+            <button class="a-chip" type="button" data-count="3" aria-pressed="false">3 位</button>
+          </div>
+          <button id="draw" class="btn primary a-wide a-draw" type="button">開始抽獎</button>
+          <p id="drawMsg" class="a-msg" role="status" aria-live="polite"></p>
+          <div id="winners" class="a-winners" hidden>
+            <h3>已抽中</h3>
+            <ol id="winnerList"></ol>
+            <p class="a-meta"><button id="winnersClear" class="a-link" type="button">清除抽獎紀錄</button>（清掉之後，抽中過的人可以再被抽到）</p>
+          </div>
+          <button id="dl" class="btn a-wide" type="button">下載達標名單（CSV）</button>
           <button id="copy" class="btn a-wide" type="button">複製達標名單</button>
           <p class="a-meta"><span id="updated"></span> · <button id="refresh" class="a-link" type="button">重新整理</button></p>
         </div>
@@ -67,6 +89,27 @@
       <div class="a-big-qr"></div>
       <p class="a-big-cap">訪客入場 · 用手機相機掃描<span>Guests: scan with your phone camera</span></p>
       <p class="a-big-close">點一下畫面就關閉</p>
+    </div>
+    <!-- Raffle wheel, full screen, for the host's phone or a projector. -->
+    <div id="wheel" class="a-wheel" role="dialog" aria-modal="true" aria-labelledby="wheelTitle" hidden>
+      <h2 id="wheelTitle" class="a-wheel-title">紅線馬抽獎</h2>
+      <div class="a-wheel-stage">
+        <div id="wheelRot" class="a-wheel-rot"></div>
+        <svg class="a-wheel-fixed" viewBox="-520 -520 1040 1040" aria-hidden="true">
+          <circle r="92" class="a-wheel-hub" />
+          <text class="a-wheel-hub-t" dy="0.35em">紅線馬</text>
+          <path class="a-wheel-pin" d="M-40,-524 L40,-524 L0,-440 Z" />
+        </svg>
+      </div>
+      <div class="a-wheel-side">
+        <div id="wheelResult" class="a-wheel-result" aria-live="assertive"></div>
+        <div class="a-wheel-btns">
+          <button id="wheelGo" class="btn primary" type="button">轉！</button>
+          <button id="wheelDone" class="btn" type="button">關閉</button>
+        </div>
+        <p class="a-wheel-skip"><button id="wheelSkip" class="a-link" type="button" hidden>這位不在現場，重抽這一位</button></p>
+        <p id="wheelMeta" class="a-wheel-meta"></p>
+      </div>
     </div>
     <script type="module" src="/src/admin.js"></script>
   </body>
