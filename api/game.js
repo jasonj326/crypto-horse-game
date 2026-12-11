@@ -3,15 +3,15 @@
 //   GET  ?a=me&id=X      -> my profile, friends, incoming/outgoing requests
 //   GET  ?a=board        -> everyone + every red thread (big screen)
 //   GET  ?a=code&c=123   -> find a horse by its short number
-//   POST {action: login | register | request | respond | export | reset}
+//   POST {action: login | register | request | respond | export | guest | reset}
 //
 // Who may play: a wallet that holds the PIF12 Year of the Horse SBT (the
-// omamori), or someone with the host's guest code. `login` checks that once and
-// clears this phone's game key. After that, every action is signed with the
-// phone's own P-256 key, as before.
+// omamori), or someone with the guest code that the host opened on /admin.
+// `login` checks that once and clears this phone's game key. After that, every
+// action is signed with the phone's own P-256 key, as before.
 import { store } from './_lib/store.js';
 import { chain, signedBy, walletKey } from './_lib/wallet.js';
-import { COLORS, GOAL, fixColor, idFromPub, msg, verify } from '../shared/proto.js';
+import { COLORS, GOAL, b64u, fixColor, idFromPub, msg, verify } from '../shared/proto.js';
 import { LOGIN_TTL, PASS_TTL, readMessage } from '../shared/pif12.js';
 
 const SKEW = 10 * 60 * 1000; // signed timestamps must be within 10 minutes
@@ -27,6 +27,16 @@ const parse = (s) => (s ? (typeof s === 'string' ? JSON.parse(s) : s) : null);
 const pair = (x, y) => (x < y ? [x, y] : [y, x]);
 const fresh = (ts) => Number.isFinite(ts) && Math.abs(Date.now() - ts) < SKEW;
 const bump = (...ids) => Promise.all([...ids.map((id) => store.incr(`ver:${id}`)), store.incr('ver:board')]);
+
+// Host-only actions need ADMIN_KEY. Answers with the refusal, or null when the key is right.
+const adminDenied = (key) => {
+  if (!process.env.ADMIN_KEY) return fail('admin key not set', 503);
+  return key === process.env.ADMIN_KEY ? null : fail('nope', 403);
+};
+// The guest code lives in the store, not in an environment variable. So the
+// host opens, replaces or closes guest entry on /admin, with no redeploy.
+const GUEST = 'guest';
+const newGuestCode = () => b64u.enc(crypto.getRandomValues(new Uint8Array(9))); // 12 URL-safe characters
 
 const getPlayer = async (id) => parse(await store.get(`p:${id}`));
 const getPlayers = async (ids) => (await store.mget(ids.map((id) => `p:${id}`))).map(parse).filter(Boolean);
@@ -135,8 +145,11 @@ export async function POST(request) {
     if (!(await verify(key, msg('login', kid, ts), sig))) return fail('bad signature', 401);
 
     if (!body.wallet && !body.pass) {
-      const code = process.env.GUEST_CODE;
-      if (!code || body.guest !== code) return fail('wallet required', 403);
+      if (!body.guest) return fail('wallet required', 403);
+      // Two different answers, so the guest's phone can say what to do next.
+      const code = await store.get(GUEST);
+      if (!code) return fail('guest closed', 403);
+      if (body.guest !== code) return fail('guest code old', 403);
       const mine = await getPlayer(kid);
       if (mine && mine.pub === key) return json({ me: pub(mine), holder: !!mine.holder });
       await store.set(`s:${kid}`, JSON.stringify({ holder: false }), SESSION_TTL);
@@ -263,8 +276,8 @@ export async function POST(request) {
   // Needs the admin key. Threads are counted per friend, so a pair counts once.
   // The list has no wallet data, because the store keeps none.
   if (action === 'export') {
-    if (!process.env.ADMIN_KEY) return fail('admin key not set', 503);
-    if (body.key !== process.env.ADMIN_KEY) return fail('nope', 403);
+    const denied = adminDenied(body.key);
+    if (denied) return denied;
     const players = await getPlayers(await store.smembers('players'));
     const holders = new Set(players.filter((p) => p.holder).map((p) => p.id));
     const friends = await Promise.all(players.map((p) => store.smembers(`f:${p.id}`)));
@@ -280,9 +293,26 @@ export async function POST(request) {
     return json({ goal: GOAL, at: Date.now(), players: rows });
   }
 
+  // Guest entry for the host page /admin. op 'new' makes a new code, so an
+  // older guest QR stops working. op 'close' turns guest entry off. Any other
+  // op only reads. Answers with the code, or null when guest entry is closed.
+  // Guests who already have a horse keep playing in every case.
+  if (action === 'guest') {
+    const denied = adminDenied(body.key);
+    if (denied) return denied;
+    if (body.op === 'new') await store.set(GUEST, newGuestCode());
+    if (body.op === 'close') await store.del(GUEST);
+    return json({ code: (await store.get(GUEST)) || null });
+  }
+
+  // Wipe every horse and every thread. Guest entry stays as it is, so a guest
+  // QR that is on show keeps working.
   if (action === 'reset') {
-    if (!process.env.ADMIN_KEY || body.key !== process.env.ADMIN_KEY) return fail('nope', 403);
+    const denied = adminDenied(body.key);
+    if (denied) return denied;
+    const guest = await store.get(GUEST);
     await store.flush();
+    if (guest) await store.set(GUEST, guest);
     return json({ ok: true });
   }
 

@@ -33,6 +33,8 @@ const S = {
   signInNote: ['需要一枚 PIF12 馬年御守（SBT）。請用領御守時的同一種方式登入：Google、email、LINE 或錢包。',
     'You need a PIF12 Year of the Horse omamori (SBT). Sign in the same way you did when you claimed it: Google, email, LINE or a wallet.'],
   guestEnter: ['訪客入場', 'Enter as a guest'],
+  guestOld: ['這個訪客 QR 已經換新了。請掃現場最新的訪客 QR。', 'This guest QR has been replaced. Please scan the newest guest QR at the event.'],
+  guestClosed: ['現在沒有開放訪客入場，請找主持人。', 'Guest entry is closed right now. Please ask the host.'],
   opening: ['開啟登入視窗…', 'Opening sign-in…'],
   checkingSbt: ['確認你的御守中…', 'Checking your omamori…'],
   passMinting: ['你的御守正在寫上區塊鏈，通常要 15 秒到 1 分鐘。<br/>這個畫面會自己更新，不用重新整理。',

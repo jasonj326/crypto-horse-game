@@ -5,22 +5,40 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#e6dfd2" />
-    <title>抽獎名單 · 紅線馬</title>
+    <title>主持人頁 · 紅線馬</title>
     <link rel="icon" href="/favicon.svg" />
   </head>
   <body>
     <main class="admin">
       <p class="a-eyebrow">PIF12 紅線馬 · 主持人用</p>
-      <h1>抽獎名單</h1>
+      <h1>主持人頁</h1>
 
       <form id="keyForm" class="paper a-card" hidden>
         <label for="key">管理密碼</label>
         <input id="key" name="password" type="password" autocomplete="current-password" required />
-        <button class="btn primary a-wide" type="submit">查看名單</button>
+        <button class="btn primary a-wide" type="submit">進入</button>
         <p class="a-note">就是 Vercel 環境變數裡的 <code>ADMIN_KEY</code>。只記在這個分頁，關掉分頁就忘記。</p>
       </form>
 
+      <section id="guest" hidden>
+        <h2 class="a-h2">訪客入場</h2>
+        <div class="paper a-card">
+          <p id="guestState" class="a-state"></p>
+          <div id="guestQR" class="a-qr" hidden></div>
+          <button id="guestShow" class="btn primary a-wide" type="button" hidden>放大給訪客掃</button>
+          <button id="guestOpen" class="btn primary a-wide" type="button" hidden>開放訪客入場</button>
+          <button id="guestPng" class="btn a-wide" type="button" hidden>下載 QR 圖檔（列印用）</button>
+          <p id="guestMore" class="a-meta" hidden>
+            <button id="guestNew" class="a-link" type="button">換一組新的 QR</button> ·
+            <button id="guestClose" class="a-link" type="button">關閉訪客入場</button>
+          </p>
+          <p id="guestMsg" class="a-msg" role="status" aria-live="polite"></p>
+          <p class="a-note">換新或關閉之後，舊的 QR 立刻失效，已經入場的訪客不受影響。清空遊戲資料也不會動到訪客 QR。</p>
+        </div>
+      </section>
+
       <section id="list" hidden>
+        <h2 class="a-h2">抽獎名單</h2>
         <div class="paper a-card">
           <label class="a-min" for="min">至少<input id="min" type="number" min="0" max="999" inputmode="numeric" />條紅線算達標</label>
           <p id="summary" class="a-summary"></p>
@@ -37,6 +55,13 @@
 
       <p id="msg" class="a-msg" role="status" aria-live="polite"></p>
     </main>
+
+    <!-- Full-screen guest QR. Tap anywhere to close. -->
+    <div id="bigQR" class="a-big" hidden>
+      <div class="a-big-qr"></div>
+      <p class="a-big-cap">訪客入場 · 用手機相機掃描<span>Guests: scan with your phone camera</span></p>
+      <p class="a-big-close">點一下畫面就關閉</p>
+    </div>
     <script type="module" src="/src/admin.js"></script>
   </body>
 </html>

@@ -24,7 +24,7 @@ The look follows Jason's PIF12 invitation: paper, ink, red thread and gold.
 | 5. Grow | 1 thread: first thread · 3: walks · 6: trots · 12: gallops (一馬當先) |
 | Big screen | `/board` shows everyone on a clock face, every red thread between people, and a ranking. Each new thread makes all the dots swarm into a horse (tap the board to replay). |
 | Motion lab | `/lab` compares design options side by side (palettes, unravel, button, particles). |
-| Host page | `/admin` lists every horse by thread count and saves the raffle list (needs `ADMIN_KEY`). See [Raffle list](#raffle-list-host-only). |
+| Host page | `/admin` (needs `ADMIN_KEY`) opens or closes guest entry and shows the guest QR. It also lists every horse by thread count and saves the raffle list. See [Host page](#host-page-admin). |
 
 If two people scan each other, they are linked right away (two signed requests count as consent).
 
@@ -34,29 +34,35 @@ If two people scan each other, they are linked right away (two signed requests c
 | --- | --- |
 | **Omamori holder** | The wallet signs a sign-in message that names this phone's game key. The server checks the signature (normal wallets, and smart wallets through ERC-1271). Then it reads `balanceOf(wallet, 1)` on the PIF12Nexus contract on Ethereum mainnet ([`0x7491…f67B`](https://etherscan.io/address/0x7491C2916958c4fE97144BBbF502a7A12fa0f67B)). Token id 1 is the Year of the Horse SBT. |
 | **Straight from the claim page** | After someone claims at claim.jasonjlai.net, the **去玩紅線馬** button signs a one-time pass and opens this game. The pass is good for 15 minutes and works once. If the mint is still on its way, the game keeps checking for up to 3 minutes. |
-| **Guest** | The host shares `https://<your-site>/?guest=<GUEST_CODE>` as a QR. A guest gets a horse without a wallet. Later the guest can tap **領到御守了？** in the footer and sign in. The horse and its threads stay. |
+| **Guest** | The host opens guest entry on `/admin` and shows the guest QR (`https://<your-site>/?guest=<code>`). A guest gets a horse without a wallet. Later the guest can tap **領到御守了？** in the footer and sign in. The horse and its threads stay. |
 
 Other rules:
 
 - One wallet has one horse. If the same wallet signs in on a new phone, the horse moves there and the old phone signs out.
 - The server does not store wallet addresses. It keeps an HMAC of the address (keyed by `WALLET_SALT`) only to find the same horse again.
-- Without the SBT and without the guest code, the API refuses to make a horse (`403`).
+- Without the SBT and without a valid guest code, the API refuses to make a horse (`403`).
 - Guests and holders play in the same game. Anyone can tie a red thread with anyone, and the big screen shows every horse the same way.
   Only the guest's own phone shows a guest tag, and the raffle list marks guests.
 
-To make the guest QR on a Mac, copy `GUEST_CODE` and run:
+## Host page (/admin)
 
-```bash
-pbpaste | node scripts/guest-qr.mjs <output folder>
-```
+Open `https://<your-site>/admin` and enter the `ADMIN_KEY`. The key stays in that browser tab until the tab closes.
+The page cannot delete horses or threads.
 
-The script saves a 1200 × 1200 PNG with the date and time in the file name.
-The code comes from the clipboard, so it stays out of shell history and off the screen.
-The PNG holds the code: keep it out of git, and show it only at the event.
+### Guest entry
 
-## Raffle list (host only)
+- **開放訪客入場** makes a guest code and shows its QR. The QR opens `https://<your-site>/?guest=<code>`.
+- **放大給訪客掃** shows the QR full screen, for guests to scan from your phone or a screen at the door. The screen stays on while the QR shows. Tap anywhere to close it.
+- **下載 QR 圖檔** saves a 1200 × 1200 PNG to print, with the date and time in the file name. Anyone with the PNG can enter, so show it only at the event.
+- **換一組新的 QR** makes a new code. The old QR stops working at once, printed copies too.
+- **關閉訪客入場** turns guest entry off.
+- Guests who already have a horse keep playing after a new code or a close.
+- A phone with an old or closed guest QR tells the guest what to do next: scan the newest QR, or ask the host.
+- The code lives in Redis, so a change needs no redeploy. A `reset` keeps the code.
 
-Open `https://<your-site>/admin` and enter the `ADMIN_KEY`.
+The big screen's "Scan to join" QR (`/board`) has no guest code, because anyone can open `/board`. Show the guest QR from this page instead.
+
+### Raffle list
 
 - The page lists every horse by number of red threads. Each friend counts once.
 - The threshold starts at 12, the gallop level (一馬當先). You can change it on the page.
@@ -66,7 +72,6 @@ Open `https://<your-site>/admin` and enter the `ADMIN_KEY`.
 - **下載全部的馬** saves every horse, for your records.
 - If "threads with omamori holders" is much lower than the total, extra guest horses may be tied to that player.
 - The list has no wallet addresses, because the server does not store them.
-- The page only reads data. It cannot wipe anything. The key stays in that browser tab until the tab closes.
 - Save the list before you run `reset`. A reset deletes every horse and every thread.
 
 ## Signatures without gas
@@ -81,11 +86,11 @@ Threads are not written to a blockchain. The chain is read only once, at sign-in
 
 ```bash
 npm install
-GUEST_CODE=dev-guest npm run dev   # http://localhost:5173 (the API runs inside Vite, data kept in memory)
-npm run test:flow                  # end-to-end API check: 16 scenarios incl. forged signatures, passes and the raffle list
+ADMIN_KEY=dev-admin npm run dev    # http://localhost:5173 (the API runs inside Vite, data kept in memory)
+npm run test:flow                  # end-to-end API check: 17 scenarios incl. forged signatures, passes, guest entry and the raffle list
 ```
 
-- Open `http://localhost:5173/?guest=dev-guest` to play as a guest.
+- To play as a guest, open `http://localhost:5173/admin`, enter `dev-admin`, tap **開放訪客入場**, and open the link in the QR.
 - Wallet sign-in on localhost works only if `http://localhost:5173` is in the Privy app's allowed domains.
   If it is not, the Privy wallet frame is blocked. The guest path still works.
 
@@ -96,7 +101,7 @@ npm run test:flow                  # end-to-end API check: 16 scenarios incl. fo
    This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
 3. Add the environment variables below, then redeploy.
 4. In the Privy dashboard, add the site's domain to **Allowed domains**. Without this step, wallet sign-in fails on the site.
-5. Before the event, wipe the test data:
+5. Before the event, wipe the test data (guest entry stays as it is):
    ```bash
    curl -X POST https://<your-site>/api/game -H 'content-type: application/json' -d '{"action":"reset","key":"<ADMIN_KEY>"}'
    ```
@@ -105,11 +110,12 @@ Without Redis the API falls back to memory and loses data between requests, so s
 
 | Variable | Needed? | What it does |
 | --- | --- | --- |
-| `GUEST_CODE` | For the guest QR | The code in `/?guest=…`. Without it, nobody can enter as a guest. |
-| `ADMIN_KEY` | For `/admin` | Password for the host page `/admin` (raffle list) and for the `reset` call above. |
+| `ADMIN_KEY` | For `/admin` | Password for the host page `/admin` (guest entry and raffle list) and for the `reset` call above. Without it, nobody can open guest entry. |
 | `RPC_URL` | Recommended for the event | Your own Ethereum mainnet RPC (for example Alchemy). Free public RPCs are the fallback. |
 | `WALLET_SALT` | Optional | Secret for the address HMAC. Defaults to the Redis token. Set it before the event and do not change it, or wallets lose their horses. |
 | `VITE_PRIVY_APP_ID` | Optional | Defaults to the PIF12 claim site's Privy app, so people get back the wallet that holds their omamori. |
+
+Older versions read the guest code from a `GUEST_CODE` variable. The game no longer reads it, so you can delete it.
 
 ## Files
 
@@ -118,12 +124,11 @@ index.html, src/main.js   phone app (intro, sign-in, sign-up, horse, QR, scanner
 src/privy.js              wallet sign-in with Privy (loaded only when someone signs in)
 src/horse.js              the SVG horse and its thread bands
 board.html, src/board.js  big-screen live board
-admin.html, src/admin.js  host page: raffle list and CSV download (needs ADMIN_KEY)
+admin.html, src/admin.js  host page: guest entry and its QR, raffle list and CSV download (needs ADMIN_KEY)
 api/game.js               the whole API (one Vercel function)
 api/_lib/store.js         Upstash Redis, or an in-memory map for dev
 api/_lib/wallet.js        wallet signature check, SBT balance check, address HMAC
 shared/proto.js           signing format shared by phone and server
 shared/pif12.js           PIF12 contract, Privy app id, sign-in and pass messages
 scripts/flow-test.mjs     rerunnable API test
-scripts/guest-qr.mjs      host tool: the guest QR as a PNG (reads GUEST_CODE on stdin)
 ```

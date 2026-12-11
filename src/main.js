@@ -125,6 +125,7 @@ const ERRORS = {
   'no-sbt': 'noSbtTitle', 'pass used': 'passUsed', 'pass expired': 'passExpired', 'chain busy': 'chainBusy',
   'sign-in did not load': 'privyDown', 'no wallet': 'noWallet', 'wallet required': 'walletRequired',
   'sign in first': 'signInAgain', 'wallet already has a horse': 'walletHasHorse',
+  'guest closed': 'guestClosed', 'guest code old': 'guestOld',
 };
 const errText = (err) => (ERRORS[err.message] ? t(ERRORS[err.message]) : err.message);
 
@@ -210,6 +211,12 @@ async function enterAsGuest() {
   try {
     await enter(await login({ guest: LS.get('guest', '') }, key), key);
   } catch (err) {
+    // The host replaced or closed the guest QR: forget the old code, so the
+    // guest button goes away, and say what to do next.
+    if (err.message === 'guest code old' || err.message === 'guest closed') {
+      LS.set('guest', null);
+      return backOut(errText(err));
+    }
     backOut(t('loginFail') + errText(err));
   }
 }

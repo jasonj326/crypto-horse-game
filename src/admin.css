@@ -1,7 +1,19 @@
-/* Host page /admin (raffle list). Builds on style.css: palette, paper card, buttons, inputs.
+/* Host page /admin (guest entry and raffle list). Builds on style.css: palette, paper card, buttons, inputs.
    In the build, this file loads before style.css, so a rule here must be more
    specific than the style.css rule it changes (for example .admin .a-wide over .btn). */
+.admin [hidden], .a-big[hidden] { display: none !important; } /* .a-wide sets display, which would beat [hidden] */
 .admin { position: relative; z-index: 1; max-width: 560px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 48px; font-size: 18px; }
+.a-h2 { margin: 26px 0 10px; font-size: 23px; letter-spacing: 0.06em; }
+
+/* Guest entry */
+.a-state { margin: 0; font-size: 19px; }
+.a-state b { color: var(--red2); }
+.a-qr svg { display: block; width: min(100%, 340px); height: auto; margin: 16px auto 4px; }
+.a-big { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; background: #fffdf8; text-align: center; cursor: pointer; }
+.a-big-qr svg { display: block; width: min(86vw, 68vh, 720px); height: auto; }
+.a-big-cap { margin: 0; font-size: clamp(26px, 4vw, 42px); font-weight: 700; letter-spacing: 0.06em; }
+.a-big-cap span { display: block; margin-top: 6px; color: var(--ink2); font-size: clamp(19px, 2.6vw, 28px); font-weight: 500; letter-spacing: 0; }
+.a-big-close { margin: 0; color: var(--ink2); font-size: 16px; }
 .a-eyebrow { margin: 0; color: var(--ink2); font-size: 14px; letter-spacing: 0.12em; }
 .admin h1 { font-size: 34px; letter-spacing: 0.08em; margin: 4px 0 18px; }
 .a-card { margin-bottom: 18px; }

@@ -12,13 +12,15 @@ import { loginMessage, passMessage } from '../shared/pif12.js';
 const holders = new Set(); // lower-case addresses that "hold" the SBT
 chain.holds = async (a) => holders.has(a.toLowerCase());
 chain.verifyContractWallet = async () => false;
-process.env.GUEST_CODE = 'guest-test';
+process.env.ADMIN_KEY = 'admin-test'; // the host's key for /admin
 
 const post = async (body) => {
   const r = await POST(new Request('http://x/api/game', { method: 'POST', body: JSON.stringify(body) }));
   return { status: r.status, ...(await r.json()) };
 };
 const get = async (q) => (await GET(new Request('http://x/api/game?' + new URLSearchParams(q)))).json();
+// The guest-entry buttons on /admin: op 'new', 'close', or 'get' to read.
+const guestEntry = (op) => post({ action: 'guest', key: 'admin-test', op });
 
 const wallet = (hasSbt = true) => {
   const acct = privateKeyToAccount(generatePrivateKey());
@@ -174,11 +176,19 @@ ok('version counter bumps on change');
   ok('same wallet on a new phone gets the same horse; threads still verify');
 }
 
-// 12. Guest code from the host, and a guest who later signs in with a wallet.
+// 12. Guest entry: the host opens, replaces and closes it on /admin. A guest
+// who later signs in with a wallet keeps the horse.
 {
   const k = await newKeys();
-  assert.equal((await login(k, { guest: 'wrong' })).status, 403);
-  const r = await login(k, { guest: 'guest-test' });
+  assert.equal((await post({ action: 'guest', key: 'wrong', op: 'new' })).status, 403, 'guest entry needs the admin key');
+  const closed = await login(k, { guest: 'anything' });
+  assert.deepEqual([closed.status, closed.error], [403, 'guest closed']);
+  const { code } = await guestEntry('new');
+  assert.match(code, /^[\w-]{12}$/);
+  assert.equal((await guestEntry('get')).code, code, 'the host page reads the same code back');
+  const wrong = await login(k, { guest: 'wrong' });
+  assert.deepEqual([wrong.status, wrong.error], [403, 'guest code old']);
+  const r = await login(k, { guest: code });
   assert.equal(r.status, 200);
   assert.equal(r.holder, false);
   const reg = await register(k, 'Guest');
@@ -186,7 +196,12 @@ ok('version counter bumps on change');
   const up = await walletLogin(wallet(true), k);
   assert.equal(up.me.id, k.id, 'the guest horse becomes the wallet horse');
   assert.equal(up.me.holder, true);
-  ok('guest code works; a guest who signs in keeps the horse');
+  const { code: next } = await guestEntry('new');
+  assert.notEqual(next, code);
+  assert.equal((await login(await newKeys(), { guest: code })).error, 'guest code old', 'a new code turns the old QR off');
+  assert.equal((await guestEntry('close')).code, null);
+  assert.equal((await login(await newKeys(), { guest: next })).error, 'guest closed');
+  ok('guest entry: the host opens, replaces and closes it; a guest who signs in keeps the horse');
 }
 
 // 13. Pass from the claim page: waits for the mint, then works once.
@@ -228,7 +243,7 @@ ok('version counter bumps on change');
 
   // A guest tied to Jason. Scanning again must not add a second thread.
   const k = await newKeys();
-  await login(k, { guest: 'guest-test' });
+  await login(k, { guest: (await guestEntry('new')).code });
   await register(k, 'Visitor');
   const visitor = { ...k, name: 'Visitor' };
   await request(visitor, jason);
@@ -250,7 +265,18 @@ ok('version counter bumps on change');
   ok('raffle list: admin key only, one thread per friend, guests marked, no wallet data');
 }
 
-// 16. A key id is always its own hash (sanity check for the new id field).
+// 16. Reset wipes every horse and thread, and keeps guest entry as it is.
+{
+  const { code } = await guestEntry('new');
+  assert.equal((await post({ action: 'reset', key: 'wrong' })).status, 403);
+  assert.equal((await post({ action: 'reset', key: 'admin-test' })).ok, true);
+  assert.equal((await get({ a: 'board' })).players.length, 0, 'no horses after a reset');
+  assert.equal((await guestEntry('get')).code, code, 'reset keeps the guest code');
+  assert.equal((await login(await newKeys(), { guest: code })).status, 200);
+  ok('reset: wipes horses and threads, keeps guest entry');
+}
+
+// 17. A key id is always its own hash (sanity check for the new id field).
 assert.equal(await idFromPub(jason.pub), jason.id);
 
 console.log(checks.map((c) => '  ✓ ' + c).join('\n'));
