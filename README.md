@@ -41,6 +41,18 @@ Other rules:
 - One wallet has one horse. If the same wallet signs in on a new phone, the horse moves there and the old phone signs out.
 - The server does not store wallet addresses. It keeps an HMAC of the address (keyed by `WALLET_SALT`) only to find the same horse again.
 - Without the SBT and without the guest code, the API refuses to make a horse (`403`).
+- Guests and holders play in the same game. Anyone can tie a red thread with anyone, and the big screen shows every horse the same way.
+  Only the guest's own phone shows a guest tag, and the raffle list marks guests.
+
+To make the guest QR on a Mac, copy `GUEST_CODE` and run:
+
+```bash
+pbpaste | node scripts/guest-qr.mjs <output folder>
+```
+
+The script saves a 1200 × 1200 PNG with the date and time in the file name.
+The code comes from the clipboard, so it stays out of shell history and off the screen.
+The PNG holds the code: keep it out of git, and show it only at the event.
 
 ## Raffle list (host only)
 
@@ -113,4 +125,5 @@ api/_lib/wallet.js        wallet signature check, SBT balance check, address HMA
 shared/proto.js           signing format shared by phone and server
 shared/pif12.js           PIF12 contract, Privy app id, sign-in and pass messages
 scripts/flow-test.mjs     rerunnable API test
+scripts/guest-qr.mjs      host tool: the guest QR as a PNG (reads GUEST_CODE on stdin)
 ```
