@@ -2,6 +2,7 @@
 // when someone taps "sign in", so the game itself stays small and fast.
 // It uses the same Privy app as claim.jasonjlai.net: people who claimed their
 // omamori with email, Google or LINE get the same wallet back here.
+import './buffer-shim.js'; // must stay first: Privy needs a global Buffer
 import { createElement as h, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PrivyProvider, useLogin, usePrivy, useSignMessage, useWallets } from '@privy-io/react-auth';
